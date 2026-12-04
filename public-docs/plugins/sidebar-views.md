@@ -126,6 +126,11 @@ status. Agent snapshots include their workspace and parent refs, `background`, a
 `backgroundWork.count`. Project snapshots provide
 `displayName`, `rootPath`, `kind` and `iconRevision`.
 
+Render a project's artwork with `<ProjectIcon project={workspace.project} size={20} />`
+from `@getpaseo/plugin/client/ui`. It follows icon changes on the referenced host and
+uses Paseo's generated initial when the project has no artwork. Older app builds may
+omit this component.
+
 ## List terminals
 
 The terminals example selects a host, lists its terminals, focuses a terminal tab and closes a

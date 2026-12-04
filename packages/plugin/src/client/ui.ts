@@ -18,6 +18,7 @@ import type {
   TextInputProps,
   TextProps,
 } from "react-native";
+import type { ProjectRef } from "../refs.js";
 import type { PluginIconProps } from "../icons.js";
 import type { PluginIcon, PluginProviderIconProps } from "./contracts.js";
 
@@ -62,6 +63,12 @@ export type IconProps = Partial<PluginIconProps> &
 export declare const Icon: ComponentType<IconProps>;
 /** Renders Paseo's icon for a built-in, catalog, or plugin-provided agent provider. */
 export declare const ProviderIcon: ComponentType<PluginProviderIconProps>;
+export interface ProjectIconProps {
+  project: ProjectRef;
+  size?: number;
+}
+/** Renders the project's current artwork or its generated initial on the referenced host. */
+export declare const ProjectIcon: ComponentType<ProjectIconProps>;
 export declare const Modal: ModalComponent;
 export declare function useToast(): ToastApi;
 export interface StreamedTextProps extends Omit<TextProps, "children"> {
