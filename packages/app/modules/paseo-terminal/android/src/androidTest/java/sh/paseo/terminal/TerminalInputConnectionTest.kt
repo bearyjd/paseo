@@ -108,6 +108,22 @@ class TerminalInputConnectionTest {
     }
   }
 
+  /** Runs on the instrumentation thread, so the flag is set directly instead of through the module. */
+  @Test
+  fun allowingKeyboardLearningClearsTheFlagAndDenyingRestoresIt() {
+    try {
+      TerminalInputConnection.allowKeyboardLearning = true
+      val allowed = EditorInfo()
+      TerminalInputConnection.configureEditorInfo(allowed)
+      assertEquals(0, allowed.imeOptions and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING)
+    } finally {
+      TerminalInputConnection.allowKeyboardLearning = false
+    }
+    val denied = EditorInfo()
+    TerminalInputConnection.configureEditorInfo(denied)
+    assertNotEquals(0, denied.imeOptions and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING)
+  }
+
   @Test
   fun batchedCommitTextAndSetComposingTextDoNotDoubleCharacters() {
     withInputHarness { _, ic, _, terminal ->

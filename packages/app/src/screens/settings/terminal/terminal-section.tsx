@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useState } from "react";
+import { Platform } from "react-native";
 import { StyleSheet } from "react-native-unistyles";
 import { useTranslation } from "react-i18next";
 import { SettingsCard, SettingsRow, SettingsSection } from "@/components/settings";
 import { FormTextInput } from "@/components/ui/form-field";
+import { Switch } from "@/components/ui/switch";
 import { parseTerminalScrollbackLines, useAppSettings } from "@/hooks/use-settings";
 
 export function TerminalSection() {
@@ -22,6 +24,11 @@ export function TerminalSection() {
       void updateSettings({ terminalScrollbackLines: nextValue });
     }
   }, [scrollbackValue, settings.terminalScrollbackLines, updateSettings]);
+
+  const handleKeyboardLearningChange = useCallback(
+    (terminalKeyboardLearning: boolean) => void updateSettings({ terminalKeyboardLearning }),
+    [updateSettings],
+  );
 
   useEffect(() => {
     setScrollbackValue(String(settings.terminalScrollbackLines));
@@ -47,6 +54,19 @@ export function TerminalSection() {
             accessibilityLabel={t("settings.general.terminalScrollback.accessibilityLabel")}
           />
         </SettingsRow>
+        {Platform.OS === "android" ? (
+          <SettingsRow
+            label={t("settings.general.terminalKeyboardLearning.label")}
+            hint={t("settings.general.terminalKeyboardLearning.description")}
+          >
+            <Switch
+              value={settings.terminalKeyboardLearning}
+              onValueChange={handleKeyboardLearningChange}
+              accessibilityLabel={t("settings.general.terminalKeyboardLearning.label")}
+              testID="terminal-keyboard-learning-toggle"
+            />
+          </SettingsRow>
+        ) : null}
       </SettingsCard>
     </SettingsSection>
   );

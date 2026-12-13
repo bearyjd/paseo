@@ -9,7 +9,10 @@ import android.view.inputmethod.BaseInputConnection
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
 import android.view.inputmethod.InputMethodManager
+import com.facebook.react.bridge.UiThreadUtil
 import expo.modules.kotlin.viewevent.EventDispatcher
+import java.util.Collections
+import java.util.WeakHashMap
 import sh.paseo.keyboard.ComposingTextOwner
 
 /**
@@ -41,6 +44,16 @@ class PaseoTerminalInputView(context: Context) : View(context), ComposingTextOwn
     BaseInputConnection.getComposingSpanStart(editable) >= 0
 
   override fun onCheckIsTextEditor(): Boolean = true
+
+  override fun onAttachedToWindow() {
+    super.onAttachedToWindow()
+    attached.add(this)
+  }
+
+  override fun onDetachedFromWindow() {
+    attached.remove(this)
+    super.onDetachedFromWindow()
+  }
 
   override fun onCreateInputConnection(outAttrs: EditorInfo): InputConnection {
     TerminalInputConnection.configureEditorInfo(outAttrs)
@@ -153,6 +166,21 @@ class PaseoTerminalInputView(context: Context) : View(context), ComposingTextOwn
   }
 
   companion object {
+    // Every mounted terminal input, such as split panes. Touched only on the main thread.
+    private val attached: MutableSet<PaseoTerminalInputView> =
+      Collections.newSetFromMap(WeakHashMap())
+
+    /** Applies the setting to the next editor session and restarts the keyboard on a focused input. */
+    fun setAllowKeyboardLearning(allow: Boolean) {
+      UiThreadUtil.runOnUiThread {
+        if (TerminalInputConnection.allowKeyboardLearning == allow) return@runOnUiThread
+        TerminalInputConnection.allowKeyboardLearning = allow
+        attached.filter { it.isFocused }.forEach { view ->
+          view.context.getSystemService(InputMethodManager::class.java)?.restartInput(view)
+        }
+      }
+    }
+
     internal fun createForTest(
       context: Context,
       onInput: (String) -> Unit = {},
