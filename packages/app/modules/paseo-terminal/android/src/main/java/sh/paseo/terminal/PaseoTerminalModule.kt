@@ -7,6 +7,10 @@ class PaseoTerminalModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("PaseoTerminal")
 
+    Function("setAllowKeyboardLearning") { allow: Boolean ->
+      PaseoTerminalInputView.setAllowKeyboardLearning(allow)
+    }
+
     View(PaseoTerminalView::class) {
       Events("onCellMetrics")
 

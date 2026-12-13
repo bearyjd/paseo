@@ -411,12 +411,15 @@ internal class TerminalInputConnection(
   }
 
   companion object {
+    @Volatile internal var allowKeyboardLearning = false
+
     internal fun configureEditorInfo(outAttrs: EditorInfo) {
       outAttrs.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
-      outAttrs.imeOptions =
-        EditorInfo.IME_ACTION_NONE or
-          EditorInfo.IME_FLAG_NO_FULLSCREEN or
-          EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
+      // Gboard treats the flag as incognito typing and turns its voice typing off, so the user can
+      // allow keyboard learning from the app settings. It is off by default.
+      var imeOptions = EditorInfo.IME_ACTION_NONE or EditorInfo.IME_FLAG_NO_FULLSCREEN
+      if (!allowKeyboardLearning) imeOptions = imeOptions or EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
+      outAttrs.imeOptions = imeOptions
       outAttrs.initialSelStart = 0
       outAttrs.initialSelEnd = 0
     }
