@@ -1,5 +1,5 @@
 import { readdir, readFile, stat } from "fs/promises";
-import { extname, join, resolve } from "path";
+import { basename, extname, join, resolve } from "path";
 import type { DaemonStateGuard } from "../server/daemon-state-guard.js";
 
 /**
@@ -42,6 +42,20 @@ export const PRIORITY_DIRS = ["public", "static", "priv/static", "assets", "imag
  * Monorepo package directory patterns to scan (e.g., packages/app, apps/web).
  */
 export const MONOREPO_PACKAGE_DIRS = ["packages", "apps"];
+
+/**
+ * Last-resort search for priority directories nested inside ordinary folders
+ * (for example web/public, mobile/assets or frontend/static). It runs only when
+ * every earlier pass found nothing, so it never changes an icon that is shown today.
+ * Directories are visited breadth first, shallowest first, so the closest match wins.
+ */
+export const NESTED_SEARCH_MAX_DEPTH = 4;
+
+/**
+ * Upper bound on directories listed by the nested search, so a very wide tree
+ * cannot make a project without an icon expensive to look up.
+ */
+export const NESTED_SEARCH_MAX_DIRECTORIES = 200;
 
 /**
  * Directories to ignore during search.
@@ -533,7 +547,8 @@ async function searchProjectIcon<T>(input: {
     return found;
   }
 
-  return null;
+  // Last, priority directories nested inside other folders (web/public, mobile/assets, ...)
+  return searchNestedPriorityDirs({ projectDir, ignoredDirsSet, daemonState, check });
 }
 
 async function findDirRecursively<T>(input: {
@@ -594,6 +609,78 @@ async function findDirRecursively<T>(input: {
     ),
   );
   return recursionResults.find((result): result is Awaited<T> => result !== null) ?? null;
+}
+
+async function listChildDirectories(
+  dir: string,
+  ignoredDirsSet: Set<string>,
+  daemonState?: DaemonStateGuard,
+): Promise<string[]> {
+  let entries: string[];
+  try {
+    entries = (await readdir(dir)).sort();
+  } catch {
+    return [];
+  }
+  const children = entries
+    .filter((entry) => !entry.startsWith(".") && !ignoredDirsSet.has(entry))
+    .map((entry) => join(dir, entry));
+  const isDirResults = await Promise.all(
+    children.map((child) => isExistingDirectory(child, daemonState)),
+  );
+  return children.filter((_, index) => isDirResults[index]);
+}
+
+async function searchNestedPriorityDirs<T>(input: {
+  projectDir: string;
+  ignoredDirsSet: Set<string>;
+  daemonState?: DaemonStateGuard;
+  check: CandidateCheck<T>;
+}): Promise<T | null> {
+  const priorityNames = new Set(PRIORITY_DIRS.filter((name) => !name.includes("/")));
+  let queue: string[] = [input.projectDir];
+  let listed = 0;
+
+  for (let depth = 0; depth < NESTED_SEARCH_MAX_DEPTH && queue.length > 0; depth++) {
+    const next: string[] = [];
+    for (const dir of queue) {
+      if (listed >= NESTED_SEARCH_MAX_DIRECTORIES) return null;
+      listed++;
+      const children = await listChildDirectories(dir, input.ignoredDirsSet, input.daemonState);
+      const priorityChildren = children.filter((child) => priorityNames.has(basename(child)));
+      next.push(...children.filter((child) => !priorityNames.has(basename(child))));
+      // The project root's own priority directories were already searched by the earlier passes.
+      const result = await searchPriorityChildren({
+        directories: depth > 0 ? priorityChildren : [],
+        ignoredDirsSet: input.ignoredDirsSet,
+        daemonState: input.daemonState,
+        check: input.check,
+      });
+      if (result) return result;
+    }
+    queue = next;
+  }
+  return null;
+}
+
+async function searchPriorityChildren<T>(input: {
+  directories: string[];
+  ignoredDirsSet: Set<string>;
+  daemonState?: DaemonStateGuard;
+  check: CandidateCheck<T>;
+}): Promise<T | null> {
+  for (const dir of input.directories) {
+    const result = await searchDirRecursively({
+      dir,
+      patterns: ICON_PATTERNS,
+      ignoredDirs: input.ignoredDirsSet,
+      maxDepth: 2,
+      daemonState: input.daemonState,
+      check: input.check,
+    });
+    if (result) return result;
+  }
+  return null;
 }
 
 /**

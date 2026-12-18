@@ -11,6 +11,8 @@ import {
   PRIORITY_DIRS,
   IGNORED_DIRS,
   MONOREPO_PACKAGE_DIRS,
+  NESTED_SEARCH_MAX_DEPTH,
+  NESTED_SEARCH_MAX_DIRECTORIES,
 } from "./project-icon.js";
 
 function createTempDir(): string {
@@ -291,6 +293,95 @@ describe("findProjectIcon", () => {
       const result = await findProjectIcon(tempDir);
       expect(result).toBe(join(tempDir, "packages", "app", "public", "favicon.ico"));
     });
+  });
+});
+
+describe("nested priority directories", () => {
+  let tempDir: string;
+
+  beforeEach(() => {
+    tempDir = createTempDir();
+  });
+
+  afterEach(() => {
+    rmSync(tempDir, { recursive: true, force: true });
+  });
+
+  function addIcon(...segments: string[]): string {
+    const path = join(tempDir, ...segments);
+    mkdirSync(join(path, ".."), { recursive: true });
+    writeFileSync(path, "icon");
+    return path;
+  }
+
+  it("finds an icon in web/public", async () => {
+    const icon = addIcon("web", "public", "icon.svg");
+    expect(await findProjectIcon(tempDir)).toBe(icon);
+  });
+
+  it("finds an icon in mobile/assets and in a deeper services/frontend/public", async () => {
+    const mobile = addIcon("mobile", "assets", "icon.png");
+    expect(await findProjectIcon(tempDir)).toBe(mobile);
+    rmSync(join(tempDir, "mobile"), { recursive: true });
+    const deep = addIcon("services", "api", "frontend", "public", "favicon.svg");
+    expect(NESTED_SEARCH_MAX_DEPTH).toBeGreaterThanOrEqual(4);
+    expect(await findProjectIcon(tempDir)).toBe(deep);
+  });
+
+  it("looks inside the nested directory's own subfolders", async () => {
+    const icon = addIcon("web", "static", "icons", "icon.svg");
+    expect(await findProjectIcon(tempDir)).toBe(icon);
+  });
+
+  it("prefers the closest match", async () => {
+    addIcon("a", "b", "c", "public", "icon.svg");
+    const near = addIcon("z", "public", "icon.svg");
+    expect(await findProjectIcon(tempDir)).toBe(near);
+  });
+
+  it("never replaces an icon the earlier passes find", async () => {
+    addIcon("web", "public", "icon.svg");
+    const rootFile = addIcon("logo.png");
+    expect(await findProjectIcon(tempDir)).toBe(rootFile);
+    const priority = addIcon("assets", "icon.png");
+    expect(await findProjectIcon(tempDir)).toBe(priority);
+  });
+
+  it("does not look into ignored or hidden directories", async () => {
+    addIcon("src", "web", "public", "icon.svg");
+    addIcon("node_modules", "pkg", "public", "icon.svg");
+    addIcon(".cache", "public", "icon.svg");
+    expect(await findProjectIcon(tempDir)).toBeNull();
+  });
+
+  it("does not search directories that are not named like a priority directory", async () => {
+    addIcon("brand", "logo", "icon.svg");
+    expect(await findProjectIcon(tempDir)).toBeNull();
+  });
+
+  it("stops below the depth limit", async () => {
+    const path = Array.from({ length: NESTED_SEARCH_MAX_DEPTH }, (_, i) => `d${i}`);
+    addIcon(...path, "public", "icon.svg");
+    expect(await findProjectIcon(tempDir)).toBeNull();
+  });
+
+  it("stops after listing the directory budget", async () => {
+    for (let i = 0; i < NESTED_SEARCH_MAX_DIRECTORIES + 20; i++) {
+      mkdirSync(join(tempDir, `a${String(i).padStart(4, "0")}`, "child"), { recursive: true });
+    }
+    addIcon("zzz", "child", "public", "icon.svg");
+    expect(await findProjectIcon(tempDir)).toBeNull();
+  });
+
+  it("skips an oversized candidate and takes the next one through getProjectIcon", async () => {
+    mkdirSync(join(tempDir, "web", "public"), { recursive: true });
+    writeFileSync(join(tempDir, "web", "public", "favicon.svg"), "x".repeat(40 * 1024));
+    writeFileSync(
+      join(tempDir, "web", "public", "icon.svg"),
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"></svg>',
+    );
+    const icon = await getProjectIcon(tempDir);
+    expect(icon?.mimeType).toBe("image/svg+xml");
   });
 });
 
